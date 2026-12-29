@@ -3,13 +3,12 @@ package com.student;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
+import java.util.Scanner;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 public class StudentApplication {
-
 
 	private static final String json = """
 			{
@@ -232,48 +231,52 @@ public class StudentApplication {
 	static ObjectMapper mapper = new ObjectMapper();
 
 	// 3. Find student using three parameters
-	public static Optional<Map<String, Object>> findStudent(String studentId, String countryId, String schoolId)
-			throws Exception {
+
+	public static List<Object> findStudent(String searchValue, String field) throws Exception {
 
 		Map<String, Object> root = mapper.readValue(json, new TypeReference<Map<String, Object>>() {
 		});
 
-		// Extract countries
 		List<Map<String, Object>> countries = (List<Map<String, Object>>) root.get("countries");
 
-		// Search using Java Streams
-		return countries.stream()
+		return countries.stream().flatMap(country -> ((List<Map<String, Object>>) country.get("states")).stream()
+				.flatMap(state -> ((List<Map<String, Object>>) state.get("schools")).stream()
+						.flatMap(school -> ((List<Map<String, Object>>) school.get("departments")).stream()
+								.flatMap(department -> ((List<Map<String, Object>>) department.get("students")).stream()
+										.map(student -> List.of(country, state, school, department, student))))))
 
-				.filter(country -> country.get("countryId").equals(countryId))
+				.filter(record -> record.stream().anyMatch(
+						map -> map.values().stream()
+						.anyMatch(value -> searchValue.equals(String.valueOf(value)))))
+				
+				.flatMap(record -> record.stream()
+					    .map(map -> map.get(field))
+					    .filter(value -> value != null))
 
-				.flatMap(country -> ((List<Map<String, Object>>) country.get("states")).stream())
-
-				.flatMap(state -> ((List<Map<String, Object>>) state.get("schools")).stream())
-
-				.filter(school -> school.get("schoolId").equals(schoolId))
-
-				.flatMap(school -> ((List<Map<String, Object>>) school.get("departments")).stream())
-
-				.flatMap(department -> ((List<Map<String, Object>>) department.get("students")).stream())
-
-				.filter(student -> student.get("studentId").equals(studentId))
-
-				.findFirst();
+				
+				.distinct()
+				.toList();
 	}
 
 	public static void main(String[] args) throws Exception {
 
-		Optional<Map<String, Object>> result = findStudent("ST-07", "C-01", "SCH-03");
+		Scanner sc = new Scanner(System.in);
 
-		result.ifPresentOrElse(
+		System.out.println("Enter value:");
+		String searchValue = sc.nextLine();
 
-				student -> {
-					System.out.println("Student Found!");
-					System.out.println("--------------------");
+		System.out.println("Enter field name:");
+		String field = sc.nextLine();
 
-					student.forEach((key, value) -> System.out.println(key + " : " + value));
-				},
+		List<Object> result = findStudent(searchValue, field);
 
-				() -> System.out.println("Student not found!"));
+		if (!result.isEmpty()) {
+			System.out.println("Result: " + result);
+		} else {
+			System.out.println("Record or field not found!");
+		}
+
+		sc.close();
 	}
+
 }
